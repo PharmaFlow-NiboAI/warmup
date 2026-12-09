@@ -175,4 +175,4 @@ To scan for secrets before every commit, install [pre-commit](https://pre-commit
 
 ## Team
 
-PharmaFlow: Kieran McKend, Daniel Yu, Stephen Adu Kwarteng, Bilikis Sabitu.
+PharmaFlow: Kieran McKend, Daniel Yu, Stephen Adu Kwarteng, Bilikis Sabitu
