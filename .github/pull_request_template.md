@@ -1,12 +1,12 @@
-## What changed
+## 1. What changed
 
 <!-- One or two sentences. Which task from the plan is this? -->
 
-## How to check it
+## 2. How to check it
 
 <!-- Steps for the reviewer. Include the Vercel preview link once it's posted. -->
 
-## Checklist
+## 3. Checklist
 
 - [ ] Works on the preview link, on a phone-sized screen and on desktop
 - [ ] Any new query includes the user's id (or checks the list's owner for items)
