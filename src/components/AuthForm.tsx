@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import ThemeToggle from "./ThemeToggle";
 
 type Mode = "login" | "signup";
 type Errors = { form?: string; email?: string; password?: string };
@@ -56,9 +57,10 @@ export default function AuthForm({ mode, next }: { mode: Mode; next: string }) {
   }
 
   return (
-    <main className="page narrow">
-      <h1>{t.title}</h1>
-      <form onSubmit={onSubmit} noValidate className="card stack">
+    <main className="page narrow auth-page">
+      <ThemeToggle />
+      <h1 className="auth-title">{t.title}</h1>
+      <form onSubmit={onSubmit} noValidate className="card stack auth-form">
         {errors.form && (
           <p className="error" role="alert">
             {errors.form}
