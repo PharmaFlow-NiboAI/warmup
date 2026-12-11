@@ -19,7 +19,11 @@ export default function ThemeToggle() {
   function toggleTheme() {
     const nextDark = !dark;
     document.documentElement.dataset.theme = nextDark ? "dark" : "light";
-    window.localStorage.setItem(THEME_KEY, nextDark ? "dark" : "light");
+    try {
+      window.localStorage.setItem(THEME_KEY, nextDark ? "dark" : "light");
+    } catch {
+      // The theme still applies for this session when storage is unavailable.
+    }
     setDark(nextDark);
   }
 

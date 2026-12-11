@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { trapFocus } from "@/lib/focus";
-import { frontendMocksEnabled } from "@/lib/frontend-mocks";
 
 type Item = { id: string; text: string; done: boolean };
 type Filter = "all" | "open" | "done";
@@ -18,17 +17,20 @@ export default function ItemManager({ listId, initialItems = [] }: { listId: str
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
   const [clearError, setClearError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const itemInputRef = useRef<HTMLInputElement>(null);
   const clearTriggerRef = useRef<HTMLButtonElement>(null);
   const clearConfirmRef = useRef<HTMLButtonElement>(null);
+  const wasConfirmingClear = useRef(false);
 
   useEffect(() => {
     if (confirmingClear) clearConfirmRef.current?.focus();
-    else clearTriggerRef.current?.focus();
+    else if (wasConfirmingClear.current) clearTriggerRef.current?.focus();
+    wasConfirmingClear.current = confirmingClear;
   }, [confirmingClear]);
 
   useEffect(() => {
-    if (frontendMocksEnabled) return;
     let cancelled = false;
     async function loadItems() {
       setLoading(true);
@@ -39,7 +41,7 @@ export default function ItemManager({ listId, initialItems = [] }: { listId: str
         if (!data?.items) throw new Error("The server returned an invalid items response.");
         if (!cancelled) setItems(data.items);
       } catch (loadError) {
-        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Unable to load items. Please try again.");
+        if (!cancelled) setLoadError(loadError instanceof Error ? loadError.message : "Unable to load items. Please try again.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -60,11 +62,6 @@ export default function ItemManager({ listId, initialItems = [] }: { listId: str
     setClearBusy(true);
     setClearError("");
     const results = await Promise.allSettled(completedItems.map(async (item) => {
-      if (frontendMocksEnabled) {
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
-        return item.id;
-      }
-
       const response = await fetch(`/api/items/${item.id}`, { method: "DELETE" });
       const data = (await response.json().catch(() => null)) as { error?: ApiErrorResponse["error"] } | null;
       if (!response.ok) throw new Error(data?.error?.message ?? "Something went wrong. Please try again.");
@@ -87,33 +84,26 @@ export default function ItemManager({ listId, initialItems = [] }: { listId: str
     if (!trimmedText) { setError(""); setFieldError("Enter some text"); return; }
     setBusy(true); setError(""); setFieldError("");
     try {
-      let item: Item;
-      // Temporary frontend mock until POST /api/lists/:listId/items is implemented.
-      if (frontendMocksEnabled) {
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
-        item = { id: crypto.randomUUID(), text: trimmedText, done: false };
-      } else {
-        const response = await fetch(`/api/lists/${listId}/items`, {
+      const response = await fetch(`/api/lists/${listId}/items`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ text: trimmedText }),
-        });
-        const data = (await response.json().catch(() => null)) as { item?: Item; error?: ApiErrorResponse["error"] } | null;
-        if (!response.ok) {
+      });
+      const data = (await response.json().catch(() => null)) as { item?: Item; error?: ApiErrorResponse["error"] } | null;
+      if (!response.ok) {
           const message = data?.error?.message ?? "Something went wrong. Please try again.";
           const fieldMessage = data?.error?.fields?.text;
           setFieldError(fieldMessage ?? "");
           setError(fieldMessage === message ? "" : message);
-          return;
-        }
-        if (!data?.item) {
-          setError("The server returned an invalid item response.");
-          return;
-        }
-        item = data.item;
+        return;
       }
-      setItems((currentItems) => [...currentItems, item]);
+      if (!data?.item) {
+        setError("The server returned an invalid item response.");
+        return;
+      }
+      setItems((currentItems) => [...currentItems, data.item!]);
       setText("");
+      itemInputRef.current?.focus();
     } catch { setError("Couldn't reach the server. Check your connection and try again."); setFieldError(""); }
     finally { setBusy(false); }
   }
@@ -126,13 +116,14 @@ export default function ItemManager({ listId, initialItems = [] }: { listId: str
         <div className="add-item-controls">
           <div className="field add-item-field">
             <label htmlFor="new-item-text">Item</label>
-            <input id="new-item-text" type="text" value={text} placeholder="What needs doing?" onChange={(event) => { setText(event.target.value); setError(""); setFieldError(""); }} aria-invalid={!!error || !!fieldError} aria-describedby={[fieldError ? "new-item-field-error" : "", error ? "new-item-error" : ""].filter(Boolean).join(" ") || undefined} disabled={busy} />
+            <input ref={itemInputRef} id="new-item-text" type="text" value={text} placeholder="What needs doing?" onChange={(event) => { setText(event.target.value); setError(""); setFieldError(""); }} aria-invalid={!!error || !!fieldError} aria-describedby={[fieldError ? "new-item-field-error" : "", error ? "new-item-error" : ""].filter(Boolean).join(" ") || undefined} disabled={busy} />
           </div>
           <button type="submit" className="button primary add-item-button" disabled={busy}>{busy ? "Adding…" : "Add item"}</button>
         </div>
         {fieldError && <p id="new-item-field-error" className="field-error" role="alert">{fieldError}</p>}
         {error && <p id="new-item-error" className="field-error" role="alert">{error}</p>}
       </form>
+      {loadError && <p className="error" role="alert">{loadError}</p>}
       <div className="item-toolbar">
         <div className="filter-tabs" role="group" aria-label="Filter items">
           {(["all", "open", "done"] as Filter[]).map((option) => <button key={option} type="button" className="filter-tab" aria-pressed={filter === option} onClick={() => setFilter(option)}>{option[0].toUpperCase() + option.slice(1)}</button>)}
@@ -142,6 +133,8 @@ export default function ItemManager({ listId, initialItems = [] }: { listId: str
       {clearError && <p className="error clear-error" role="alert">{clearError}</p>}
       {loading ? (
         <section className="item-empty card" aria-live="polite"><p className="muted">Loading items…</p></section>
+      ) : loadError ? (
+        <section className="item-empty card" aria-live="polite"><p className="muted">Items could not be loaded.</p></section>
       ) : visibleItems.length === 0 ? (
         <section className="item-empty card" aria-live="polite">
           <div className="item-empty-icon" aria-hidden="true">✓</div>
@@ -178,25 +171,23 @@ function ItemRow({ item, onEdited, onDeleted }: { item: Item; onEdited: (item: I
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const deleteConfirmRef = useRef<HTMLButtonElement>(null);
+  const wasConfirmingDelete = useRef(false);
 
   useEffect(() => {
     if (confirmingDelete) deleteConfirmRef.current?.focus();
-    else deleteTriggerRef.current?.focus();
+    else if (wasConfirmingDelete.current) deleteTriggerRef.current?.focus();
+    wasConfirmingDelete.current = confirmingDelete;
   }, [confirmingDelete]);
 
   async function deleteItem() {
     setBusy(true);
     setError("");
     try {
-      if (frontendMocksEnabled) {
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
-      } else {
-        const response = await fetch(`/api/items/${item.id}`, { method: "DELETE" });
+      const response = await fetch(`/api/items/${item.id}`, { method: "DELETE" });
         const data = (await response.json().catch(() => null)) as { error?: ApiErrorResponse["error"] } | null;
-        if (!response.ok) {
+      if (!response.ok) {
           setError(data?.error?.message ?? "Something went wrong. Please try again.");
           return;
-        }
       }
       onDeleted(item.id);
     } catch {
@@ -208,27 +199,22 @@ function ItemRow({ item, onEdited, onDeleted }: { item: Item; onEdited: (item: I
   }
 
   async function toggleItem() {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      let updatedItem: Item;
-      if (frontendMocksEnabled) {
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
-        updatedItem = { ...item, done: !item.done };
-      } else {
-        const response = await fetch(`/api/items/${item.id}`, {
+      const response = await fetch(`/api/items/${item.id}`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ done: !item.done }),
-        });
-        const data = (await response.json().catch(() => null)) as { item?: Item; error?: ApiErrorResponse["error"] } | null;
-        if (!response.ok) {
+      });
+      const data = (await response.json().catch(() => null)) as { item?: Item; error?: ApiErrorResponse["error"] } | null;
+      if (!response.ok) {
           setError(data?.error?.message ?? "Something went wrong. Please try again.");
-          return;
-        }
-        if (!data?.item) { setError("The server returned an invalid item response."); return; }
-        updatedItem = data.item;
+        return;
       }
+      if (!data?.item) { setError("The server returned an invalid item response."); return; }
+      const updatedItem = data.item;
       onEdited(updatedItem);
     } catch {
       setError("Couldn't reach the server. Check your connection and try again.");
@@ -244,25 +230,18 @@ function ItemRow({ item, onEdited, onDeleted }: { item: Item; onEdited: (item: I
     setBusy(true);
     setError("");
     try {
-      let updatedItem: Item;
-      // Temporary frontend mock until PATCH /api/items/:itemId is implemented.
-      if (frontendMocksEnabled) {
-        await new Promise((resolve) => window.setTimeout(resolve, 350));
-        updatedItem = { ...item, text: trimmedText };
-      } else {
-        const response = await fetch(`/api/items/${item.id}`, {
+      const response = await fetch(`/api/items/${item.id}`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ text: trimmedText }),
-        });
-        const data = (await response.json().catch(() => null)) as { item?: Item; error?: ApiErrorResponse["error"] } | null;
-        if (!response.ok) {
+      });
+      const data = (await response.json().catch(() => null)) as { item?: Item; error?: ApiErrorResponse["error"] } | null;
+      if (!response.ok) {
           setError(data?.error?.fields?.text ?? data?.error?.message ?? "Something went wrong. Please try again.");
-          return;
-        }
-        if (!data?.item) { setError("The server returned an invalid item response."); return; }
-        updatedItem = data.item;
+        return;
       }
+      if (!data?.item) { setError("The server returned an invalid item response."); return; }
+      const updatedItem = data.item;
       onEdited(updatedItem);
       setText(updatedItem.text);
       setEditing(false);
@@ -284,7 +263,7 @@ function ItemRow({ item, onEdited, onDeleted }: { item: Item; onEdited: (item: I
           {error && <p id={`edit-item-error-${item.id}`} className="field-error" role="alert">{error}</p>}
         </form>
       ) : <>
-        <input type="checkbox" className="item-check" checked={item.done} aria-label={item.done ? `Mark ${item.text} as open` : `Mark ${item.text} as done`} aria-busy={busy} onChange={toggleItem} disabled={busy} />
+        <input type="checkbox" className="item-check" checked={item.done} aria-label={item.done ? `Mark ${item.text} as open` : `Mark ${item.text} as done`} aria-busy={busy} onChange={toggleItem} />
         <span className="item-text">{item.text}</span>
         <div className="item-actions"><button type="button" className="button ghost" onClick={() => setEditing(true)} disabled={busy}>Edit item</button><button ref={deleteTriggerRef} type="button" className="button ghost danger-text" onClick={() => setConfirmingDelete(true)} disabled={busy}>Delete item</button></div>
         {error && <p className="field-error item-error" role="alert">{error}</p>}
@@ -299,7 +278,7 @@ function ItemRow({ item, onEdited, onDeleted }: { item: Item; onEdited: (item: I
             <p id={`delete-item-description-${item.id}`} className="muted">This permanently deletes this item.</p>
             {error && <p className="error" role="alert">{error}</p>}
             <div className="dialog-actions">
-              <button type="button" className="button ghost" onClick={() => setConfirmingDelete(false)} disabled={busy}>Cancel deletion</button>
+              <button type="button" className="button ghost" onClick={() => setConfirmingDelete(false)} disabled={busy}>Cancel</button>
               <button ref={deleteConfirmRef} type="button" className="button danger" onClick={deleteItem} disabled={busy}>{busy ? "Deleting…" : "Delete item"}</button>
             </div>
           </div>

@@ -625,6 +625,7 @@ input[aria-invalid="true"] {
     padding: 0.75rem 1rem;
     right: 0;
     width: 100%;
+    white-space: nowrap;
   }
 
   .theme-toggle {
@@ -637,21 +638,31 @@ input[aria-invalid="true"] {
     justify-content: flex-start;
   }
 
+  .brand {
+    white-space: nowrap;
+  }
+
   .brand > span:last-child,
   .sidebar-link > span:last-child {
     display: inline;
   }
 
-  .sidebar-nav {
-    margin-left: 0;
-  }
-
-  .sidebar-link {
-    padding: 0.4rem 0.6rem;
+  .sidebar-nav,
+  .sidebar-account .sidebar-label,
+  .sidebar-account .user-email {
+    display: none;
   }
 
   .sidebar-account {
-    display: none;
+    border-top: 0;
+    display: block;
+    margin: 0 3.5rem 0 auto;
+    padding-top: 0;
+  }
+
+  .sidebar-account .button {
+    margin-top: 0;
+    white-space: nowrap;
   }
 
   .page {

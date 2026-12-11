@@ -12,7 +12,7 @@ export default async function ListsPage() {
 
   return (
     <>
-      <AppHeader email={user.email} />
+      <AppHeader email={user.email} currentPage />
       <main className="page">
         <p className="eyebrow">Your workspace</p>
         <h1>Lists</h1>

@@ -5,15 +5,13 @@ import ItemManager from "@/components/ItemManager";
 import { getDb } from "@/db";
 import { requirePageUser } from "@/lib/current-user";
 import { getOwnedList } from "@/lib/data/lists";
-import { frontendMocksEnabled } from "@/lib/frontend-mocks";
 
-export default async function ListPage({ params, searchParams }: { params: Promise<{ listId: string }>; searchParams: Promise<{ preview?: string; name?: string }> }) {
+export default async function ListPage({ params }: { params: Promise<{ listId: string }> }) {
   const user = await requirePageUser();
   const { listId } = await params;
-  const { preview, name } = await searchParams;
   // Someone else's list (or a made-up id) shows the same "Not found" page.
   const ownedList = await getOwnedList(await getDb(), user.id, listId);
-  const list = ownedList ?? (frontendMocksEnabled && preview === "1" && name ? { id: listId, name } : null);
+  const list = ownedList;
   if (!list) notFound();
 
   return (

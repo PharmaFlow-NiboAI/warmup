@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { trapFocus } from "@/lib/focus";
-import { frontendMocksEnabled } from "@/lib/frontend-mocks";
 
 type ListSummary = {
   id: string;
@@ -38,6 +37,7 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [nameError, setNameError] = useState("");
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   async function createList(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,24 +52,6 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
     setFormError("");
     setNameError("");
     try {
-      // Temporary frontend-only mock until POST /api/lists is implemented.
-      // The mock uses the same list shape documented by the API contract.
-      if (frontendMocksEnabled) {
-        await new Promise((resolve) => window.setTimeout(resolve, 500));
-        setLists((currentLists) => [
-          ...currentLists,
-          {
-            id: crypto.randomUUID(),
-            name: trimmedName,
-            openCount: 0,
-            totalCount: 0,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
-        setName("");
-        return;
-      }
-
       const response = await fetch("/api/lists", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -83,6 +65,7 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
         return;
       }
       setName("");
+      nameInputRef.current?.focus();
       router.refresh();
     } catch {
       setNameError("");
@@ -104,6 +87,7 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
             <label htmlFor="new-list-name">List name</label>
             <input
               id="new-list-name"
+              ref={nameInputRef}
               type="text"
               placeholder="e.g. Home projects"
               value={name}
@@ -145,11 +129,6 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
             <ListCard
               key={list.id}
               list={list}
-              onRenamed={(nextName) => {
-                setLists((currentLists) => currentLists.map((currentList) => (
-                  currentList.id === list.id ? { ...currentList, name: nextName } : currentList
-                )));
-              }}
               onDeleted={() => {
                 setLists((currentLists) => currentLists.filter((currentList) => currentList.id !== list.id));
               }}
@@ -163,11 +142,9 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
 
 function ListCard({
   list,
-  onRenamed,
   onDeleted,
 }: {
   list: ListSummary;
-  onRenamed: (name: string) => void;
   onDeleted: () => void;
 }) {
   const router = useRouter();
@@ -178,10 +155,12 @@ function ListCard({
   const [error, setError] = useState("");
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const deleteConfirmRef = useRef<HTMLButtonElement>(null);
+  const wasConfirmingDelete = useRef(false);
 
   useEffect(() => {
     if (confirmingDelete) deleteConfirmRef.current?.focus();
-    else deleteTriggerRef.current?.focus();
+    else if (wasConfirmingDelete.current) deleteTriggerRef.current?.focus();
+    wasConfirmingDelete.current = confirmingDelete;
   }, [confirmingDelete]);
 
   async function renameList(event: React.FormEvent<HTMLFormElement>) {
@@ -195,15 +174,6 @@ function ListCard({
     setBusy(true);
     setError("");
     try {
-      // Temporary frontend-only mock until PATCH /api/lists/:listId is implemented.
-      if (frontendMocksEnabled) {
-        await new Promise((resolve) => window.setTimeout(resolve, 500));
-        setEditName(trimmedName);
-        onRenamed(trimmedName);
-        setEditing(false);
-        return;
-      }
-
       const response = await fetch(`/api/lists/${list.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -224,13 +194,6 @@ function ListCard({
     setBusy(true);
     setError("");
     try {
-      // Temporary frontend-only mock until DELETE /api/lists/:listId is implemented.
-      if (frontendMocksEnabled) {
-        await new Promise((resolve) => window.setTimeout(resolve, 500));
-        onDeleted();
-        return;
-      }
-
       const response = await fetch(`/api/lists/${list.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error(await getErrorMessage(response));
       onDeleted();
@@ -279,7 +242,7 @@ function ListCard({
           </form>
         ) : (
           <>
-            <Link href={frontendMocksEnabled ? `/lists/${list.id}?preview=1&name=${encodeURIComponent(list.name)}` : `/lists/${list.id}`} className="list-card-link">
+            <Link href={`/lists/${list.id}`} className="list-card-link">
               <span className="list-icon" aria-hidden="true">☷</span>
               <span className="list-card-content">
                 <span className="list-name">{list.name}</span>
@@ -330,7 +293,7 @@ function ListCard({
             {error && <p className="error" role="alert">{error}</p>}
             <div className="dialog-actions">
               <button type="button" className="button ghost" onClick={() => setConfirmingDelete(false)} disabled={busy}>
-                Cancel deletion
+                Cancel
               </button>
               <button ref={deleteConfirmRef} type="button" className="button danger" onClick={deleteList} disabled={busy}>
                 {busy ? "Deleting…" : "Delete list"}

@@ -2,7 +2,7 @@ import Link from "next/link";
 import LogoutButton from "./LogoutButton";
 import ThemeToggle from "./ThemeToggle";
 
-export default function AppHeader({ email }: { email: string }) {
+export default function AppHeader({ email, currentPage = false }: { email: string; currentPage?: boolean }) {
   return (
     <aside className="app-header" aria-label="Application sidebar">
       <Link href="/lists" className="brand">
@@ -10,7 +10,7 @@ export default function AppHeader({ email }: { email: string }) {
         <span>To-do</span>
       </Link>
       <nav className="sidebar-nav" aria-label="Primary navigation">
-        <Link href="/lists" className="sidebar-link" aria-current="page">
+        <Link href="/lists" className="sidebar-link" aria-current={currentPage ? "page" : undefined}>
           <span aria-hidden="true">☷</span>
           <span>My lists</span>
         </Link>
