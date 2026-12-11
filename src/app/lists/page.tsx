@@ -1,5 +1,5 @@
-import Link from "next/link";
 import AppHeader from "@/components/AppHeader";
+import ListManager from "@/components/ListManager";
 import { getDb } from "@/db";
 import { requirePageUser } from "@/lib/current-user";
 import { getListsForUser } from "@/lib/data/lists";
@@ -14,25 +14,10 @@ export default async function ListsPage() {
     <>
       <AppHeader email={user.email} />
       <main className="page">
-        <h1>Your lists</h1>
-
-        {/* TODO(lists): "New list" form here (POST /api/lists), then router.refresh(). */}
-
-        {lists.length === 0 ? (
-          <p className="muted">You don&apos;t have any lists yet.</p>
-        ) : (
-          <ul className="list-cards">
-            {lists.map((list) => (
-              <li key={list.id}>
-                <Link href={`/lists/${list.id}`} className="card list-card">
-                  <span className="list-name">{list.name}</span>
-                  <span className="badge">{list.openCount} open</span>
-                </Link>
-                {/* TODO(lists): rename, and delete with a confirmation step. */}
-              </li>
-            ))}
-          </ul>
-        )}
+        <p className="eyebrow">Your workspace</p>
+        <h1>Lists</h1>
+        <p className="page-intro">Make space in your head. Sort everything else here.</p>
+        <ListManager key={lists.map((list) => `${list.id}:${list.name}:${list.openCount}:${list.totalCount}`).join("|")} initialLists={lists} />
       </main>
     </>
   );
