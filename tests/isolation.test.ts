@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { GET as getLists } from "@/app/api/lists/route";
+import { GET as getLists, POST as createList } from "@/app/api/lists/route";
+import { PATCH as renameList, DELETE as deleteList } from "@/app/api/lists/[listId]/route";
+import { GET as getListItems } from "@/app/api/lists/[listId]/items/route";
+import { POST as createItem } from "@/app/api/lists/[listId]/items/route";
+import { PATCH as updateItem, DELETE as deleteItem } from "@/app/api/items/[itemId]/route";
 import { ctx, makeList, request, signUp } from "./helpers";
 
 const none = ctx({});
@@ -23,10 +27,56 @@ describe("lists API", () => {
     expect(lists[0]).toMatchObject({ name: "Groceries", openCount: 2, totalCount: 3 });
   });
 
-  // TODO(lists): turn these into real tests as the routes are built.
-  it.todo("POST /api/lists creates a list owned by the caller");
-  it.todo("PATCH /api/lists/:id on another user's list returns 404 and changes nothing");
-  it.todo("DELETE /api/lists/:id on another user's list returns 404 and deletes nothing");
+  it("POST /api/lists creates a list owned by the caller", async () => {
+    const ama = await signUp("ama@example.com");
+    const res = await createList(request("/api/lists", { method: "POST", body: { name: "New List" }, cookie: ama.cookie }), none);
+    expect(res.status).toBe(201);
+    const { list } = await res.json();
+    expect(list).toMatchObject({ name: "New List", openCount: 0, totalCount: 0 });
+    expect(list.id).toBeDefined();
+  });
+
+  it("POST /api/lists rejects empty list name with 400", async () => {
+    const ama = await signUp("ama@example.com");
+    const res = await createList(request("/api/lists", { method: "POST", body: { name: "" }, cookie: ama.cookie }), none);
+    expect(res.status).toBe(400);
+    const { error } = await res.json();
+    expect(error.fields.name).toBe("Enter a list name");
+  });
+
+  it("PATCH /api/lists/:id on another user's list returns 404 and changes nothing", async () => {
+    const ama = await signUp("ama@example.com");
+    const kofi = await signUp("kofi@example.com");
+    const listId = await makeList(kofi.id, "Kofi's list");
+
+    const res = await renameList(
+      request(`/api/lists/${listId}`, { method: "PATCH", body: { name: "Hacked" }, cookie: ama.cookie }),
+      ctx({ listId }),
+    );
+    expect(res.status).toBe(404);
+
+    // Verify the list name didn't change
+    const db = await (await import("@/db")).getDb();
+    const [row] = await db.query<{ name: string }>("SELECT name FROM lists WHERE id = $1", [listId]);
+    expect(row.name).toBe("Kofi's list");
+  });
+
+  it("DELETE /api/lists/:id on another user's list returns 404 and deletes nothing", async () => {
+    const ama = await signUp("ama@example.com");
+    const kofi = await signUp("kofi@example.com");
+    const listId = await makeList(kofi.id, "Kofi's list");
+
+    const res = await deleteList(
+      request(`/api/lists/${listId}`, { method: "DELETE", cookie: ama.cookie }),
+      ctx({ listId }),
+    );
+    expect(res.status).toBe(404);
+
+    // Verify the list still exists
+    const db = await (await import("@/db")).getDb();
+    const [row] = await db.query<{ name: string }>("SELECT name FROM lists WHERE id = $1", [listId]);
+    expect(row.name).toBe("Kofi's list");
+  });
 });
 
 describe("items API", () => {
