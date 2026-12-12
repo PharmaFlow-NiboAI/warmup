@@ -56,25 +56,42 @@ export default function ItemManager({ listId, initialItems = [] }: { listId: str
     .sort((first, second) => filter === "all" ? Number(first.done) - Number(second.done) : 0);
 
   async function clearCompleted() {
-    const completedItems = items.filter((item) => item.done);
-    if (!completedItems.length) return;
+    if (clearBusy || completedCount === 0) return;
 
     setClearBusy(true);
     setClearError("");
-    const results = await Promise.allSettled(completedItems.map(async (item) => {
-      const response = await fetch(`/api/items/${item.id}`, { method: "DELETE" });
-      const data = (await response.json().catch(() => null)) as { error?: ApiErrorResponse["error"] } | null;
-      if (!response.ok) throw new Error(data?.error?.message ?? "Something went wrong. Please try again.");
-      return item.id;
-    }));
+    let cleared = false;
 
-    const deletedIds = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
-    const failedCount = results.length - deletedIds.length;
-    setItems((currentItems) => currentItems.filter((item) => !deletedIds.includes(item.id)));
-    setClearBusy(false);
-    setConfirmingClear(false);
-    if (failedCount) {
-      setClearError(`${deletedIds.length} completed ${deletedIds.length === 1 ? "item was" : "items were"} deleted, but ${failedCount} could not be deleted. The remaining items are still shown.`);
+    try {
+      const response = await fetch(`/api/lists/${listId}/items/completed`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as ApiErrorResponse | null;
+        throw new Error(data?.error?.message ?? "Unable to clear completed items.");
+      }
+
+      cleared = true;
+      const latest = await fetch(`/api/lists/${listId}/items`);
+      const data = (await latest.json().catch(() => null)) as { items?: Item[] } | null;
+
+      if (!latest.ok || !data?.items) {
+        throw new Error("The list could not be reloaded.");
+      }
+
+      setItems(data.items);
+    } catch (error) {
+      setClearError(
+        cleared
+          ? "Completed items were cleared, but the list could not reload. Refresh the page to see the latest items."
+          : error instanceof Error
+            ? error.message
+            : "Unable to clear completed items. Please try again.",
+      );
+    } finally {
+      setClearBusy(false);
+      setConfirmingClear(false);
     }
   }
 
@@ -116,7 +133,7 @@ export default function ItemManager({ listId, initialItems = [] }: { listId: str
         <div className="add-item-controls">
           <div className="field add-item-field">
             <label htmlFor="new-item-text">Item</label>
-            <input ref={itemInputRef} id="new-item-text" type="text" value={text} placeholder="What needs doing?" onChange={(event) => { setText(event.target.value); setError(""); setFieldError(""); }} aria-invalid={!!error || !!fieldError} aria-describedby={[fieldError ? "new-item-field-error" : "", error ? "new-item-error" : ""].filter(Boolean).join(" ") || undefined} disabled={busy} />
+            <input ref={itemInputRef} id="new-item-text" type="text" value={text} placeholder="What needs doing?" onChange={(event) => { setText(event.target.value); setError(""); setFieldError(""); }} aria-invalid={!!error || !!fieldError} aria-describedby={[fieldError ? "new-item-field-error" : "", error ? "new-item-error" : ""].filter(Boolean).join(" ") || undefined} readOnly={busy} />
           </div>
           <button type="submit" className="button primary add-item-button" disabled={busy}>{busy ? "Adding…" : "Add item"}</button>
         </div>

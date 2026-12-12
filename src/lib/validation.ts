@@ -40,6 +40,13 @@ export const itemTextSchema = z.object({
     .max(500, "Keep items to 500 characters"),
 });
 
+export const itemUpdateSchema = itemTextSchema
+  .partial()
+  .extend({ done: z.boolean().optional() })
+  .refine(({ text, done }) => text !== undefined || done !== undefined, {
+    message: "Provide item text or completion status",
+  });
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Check ids from the URL before they reach the database, so junk ids give a 404 rather than a 500. */
 export const isUuid = (value: string) => UUID.test(value);
