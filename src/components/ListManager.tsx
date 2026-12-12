@@ -31,7 +31,6 @@ async function getErrorMessage(response: Response) {
 }
 
 export default function ListManager({ initialLists }: { initialLists: ListSummary[] }) {
-  const router = useRouter();
   const [lists, setLists] = useState(initialLists);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,9 +63,24 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
         setFormError(fieldMessage === failure.message ? "" : failure.message);
         return;
       }
+      const data = (await response.json().catch(() => null)) as { list?: ListSummary } | null;
+      const createdList = data?.list;
+
+      if (!createdList) {
+        setFormError("The server returned an invalid list response.");
+        return;
+      }
+
+      setLists((currentLists) => [
+        ...currentLists,
+        {
+          ...createdList,
+          openCount: createdList.openCount ?? 0,
+          totalCount: createdList.totalCount ?? 0,
+        },
+      ]);
       setName("");
       nameInputRef.current?.focus();
-      router.refresh();
     } catch {
       setNameError("");
       setFormError("Couldn't reach the server. Check your connection and try again.");
@@ -98,7 +112,7 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
               }}
               aria-invalid={!!nameError || !!formError}
               aria-describedby={[nameError ? "new-list-name-error" : "", formError ? "new-list-error" : ""].filter(Boolean).join(" ") || undefined}
-              disabled={busy}
+              readOnly={busy}
             />
           </div>
           <button type="submit" className="button primary create-list-button" disabled={busy}>
