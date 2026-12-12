@@ -113,6 +113,7 @@ Every route takes and returns JSON. All routes except sign-up and login need a l
 | `POST` | `/api/lists/:listId/items` | `{ text }` | `201 { item }` |
 | `PATCH` | `/api/items/:itemId` | `{ text?, done? }` | `{ item }` |
 | `DELETE` | `/api/items/:itemId` | none | `204` |
+| `DELETE` | `/api/lists/:listId/items/completed` | none | `204`. Deletes completed items in the list |
 
 Errors share one shape:
 

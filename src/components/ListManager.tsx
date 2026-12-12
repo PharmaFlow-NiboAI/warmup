@@ -71,7 +71,14 @@ export default function ListManager({ initialLists }: { initialLists: ListSummar
         return;
       }
 
-      setLists((currentLists) => [...currentLists, createdList]);
+      setLists((currentLists) => [
+        ...currentLists,
+        {
+          ...createdList,
+          openCount: createdList.openCount ?? 0,
+          totalCount: createdList.totalCount ?? 0,
+        },
+      ]);
       setName("");
       nameInputRef.current?.focus();
     } catch {

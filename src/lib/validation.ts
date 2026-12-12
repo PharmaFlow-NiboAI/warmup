@@ -42,7 +42,7 @@ export const itemTextSchema = z.object({
 
 export const itemUpdateSchema = itemTextSchema
   .partial()
-  .extend({ done: z.boolean().optional() })
+  .extend({ done: z.boolean({ error: "Done must be true or false" }).optional() })
   .refine(({ text, done }) => text !== undefined || done !== undefined, {
     message: "Provide item text or completion status",
   });

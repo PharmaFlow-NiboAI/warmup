@@ -250,4 +250,46 @@ describe("items API", () => {
       items: [{ text: "Finished task", done: true }],
     });
   });
+
+  it("returns open items before completed items", async () => {
+    const user = await signUp("item-order@example.com");
+    const listId = await makeList(user.id, "Groceries", [
+      { text: "Already bought", done: true },
+      { text: "Still needed", done: false },
+    ]);
+
+    const response = await getItems(
+      request(`/api/lists/${listId}/items`, { cookie: user.cookie }),
+      ctx({ listId }),
+    );
+
+    expect(response.status).toBe(200);
+    const { items } = await response.json();
+    expect(items.map((item: { done: boolean }) => item.done)).toEqual([false, true]);
+  });
+
+  it("returns 400 when an item edit has no fields", async () => {
+    const user = await signUp("empty-edit@example.com");
+    const listId = await makeList(user.id, "Groceries", [{ text: "Rice" }]);
+
+    const listResponse = await getItems(
+      request(`/api/lists/${listId}/items`, { cookie: user.cookie }),
+      ctx({ listId }),
+    );
+    expect(listResponse.status).toBe(200);
+    const { items } = await listResponse.json();
+    const itemId = items[0].id;
+
+    const response = await patchItem(
+      request(`/api/items/${itemId}`, {
+        method: "PATCH",
+        cookie: user.cookie,
+        body: {},
+      }),
+      ctx({ itemId }),
+    );
+
+    expect(response.status).toBe(400);
+  });
+
 });

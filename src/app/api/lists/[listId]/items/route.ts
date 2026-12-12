@@ -6,7 +6,6 @@ import { itemTextSchema } from "@/lib/validation";
 
 type Ctx = { params: Promise<{ listId: string }> };
 
-/** TODO(items): the list's items, open first then done. 404 if the list isn't the user's. */
 export const GET = route<Ctx>(async (req, { params }) => {
   const user = await requireUser(req);
   const { listId } = await params;
@@ -17,7 +16,6 @@ export const GET = route<Ctx>(async (req, { params }) => {
   return NextResponse.json({ items });
 });
 
-/** TODO(items): add an item. Body { text }. Validate with itemTextSchema. Return 201 { item }. */
 export const POST = route<Ctx>(async (req, { params }) => {
   const user = await requireUser(req);
   const { listId } = await params;
