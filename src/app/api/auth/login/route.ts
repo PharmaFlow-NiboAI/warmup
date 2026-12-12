@@ -4,13 +4,13 @@ import { ApiError, readBody, route } from "@/lib/api";
 import { burnPasswordCheck, verifyPassword } from "@/lib/password";
 import { createSession, SESSION_COOKIE, sessionCookieOptions } from "@/lib/session";
 import { loginSchema } from "@/lib/validation";
-import { isIpRateLimited, recordFailedAttemptByIp, resetIpAttempts, recordFailedAttemptByEmail } from "@/lib/login-attempts";
+import { isRateLimited, recordFailedAttempt, resetAttempts, recordFailedAttemptByEmail } from "@/lib/login-attempts";
 
 export const POST = route(async (req) => {
   const { email, password } = await readBody(req, loginSchema);
 
-  // Primary rate limiting: IP-based (requires trusted reverse proxy like Vercel)
-  if (isIpRateLimited(req)) {
+  // Primary rate limiting: per (IP, email) pair (requires trusted reverse proxy like Vercel)
+  if (isRateLimited(req, email)) {
     throw new ApiError(429, "Too many login attempts. Please try again later.");
   }
 
@@ -24,13 +24,13 @@ export const POST = route(async (req) => {
   const ok = user ? await verifyPassword(password, user.password_hash) : (await burnPasswordCheck(password), false);
   // Same message whether the email or the password is wrong, so it doesn't reveal who has an account.
   if (!user || !ok) {
-    recordFailedAttemptByIp(req);
+    recordFailedAttempt(req, email);
     recordFailedAttemptByEmail(email); // monitoring only
     throw new ApiError(401, "Incorrect email or password");
   }
 
-  // Successful login - reset IP attempts
-  resetIpAttempts(req);
+  // Successful login - clear this pair only, so other emails from this IP keep their count
+  resetAttempts(req, email);
 
   const { token, expiresAt } = await createSession(db, user.id);
   const res = NextResponse.json({ user: { id: user.id, email: user.email } });

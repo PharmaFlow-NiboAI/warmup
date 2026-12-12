@@ -88,10 +88,14 @@ export async function renameList(
     id: string;
     name: string;
     created_at: Date;
+    open_count: number;
+    total_count: number;
   }>(
     `UPDATE lists SET name = $1, updated_at = now()
      WHERE id = $2 AND user_id = $3
-     RETURNING id, name, created_at`,
+     RETURNING id, name, created_at,
+       (SELECT count(*)::int FROM items WHERE items.list_id = lists.id AND NOT items.done) AS open_count,
+       (SELECT count(*)::int FROM items WHERE items.list_id = lists.id) AS total_count`,
     [name, listId, userId],
   );
   if (!rows[0]) return null;
@@ -99,8 +103,8 @@ export async function renameList(
   return {
     id: row.id,
     name: row.name,
-    openCount: 0,
-    totalCount: 0,
+    openCount: row.open_count,
+    totalCount: row.total_count,
     createdAt: new Date(row.created_at).toISOString(),
   };
 }

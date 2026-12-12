@@ -1,7 +1,7 @@
 /**
  * Rate limiter for login attempts.
  *
- * Primary protection: IP-based rate limiting (keyed by client IP).
+ * Primary protection: failed attempts are counted per (client IP, email) pair.
  * Requires deployment behind a trusted reverse proxy (e.g., Vercel, nginx, Cloudflare)
  * that sanitizes incoming x-forwarded-for / x-real-ip headers and sets them only
  * from trusted connections.
@@ -10,9 +10,9 @@
  * (NOT used for blocking, to prevent account lockout DoS).
  */
 
-// IP-based limits (primary protection)
-const IP_MAX_ATTEMPTS = 5;
-const IP_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+// Per (IP, email) limits (primary protection)
+const PAIR_MAX_ATTEMPTS = 5;
+const PAIR_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
 // Email-based tracking (monitoring only - higher threshold, no blocking)
 const EMAIL_WINDOW_MS = 60 * 60 * 1000; // 1 hour
@@ -22,7 +22,7 @@ type AttemptRecord = {
   firstAttempt: number;
 };
 
-const ipAttempts = new Map<string, AttemptRecord>();
+const pairAttempts = new Map<string, AttemptRecord>();
 const emailAttempts = new Map<string, AttemptRecord>();
 
 /**
@@ -51,6 +51,11 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** Key for the blocking limit: one client trying one account. */
+function pairKey(req: Request, email: string): string {
+  return `${getClientIp(req)}:${normalizeEmail(email)}`;
+}
+
 /** Clean up old entries periodically. */
 function cleanup(attempts: Map<string, AttemptRecord>, windowMs: number) {
   const now = Date.now();
@@ -61,37 +66,36 @@ function cleanup(attempts: Map<string, AttemptRecord>, windowMs: number) {
   }
 }
 
-/** Record a failed login attempt by IP (used for blocking). */
-export function recordFailedAttemptByIp(req: Request): void {
-  const ip = getClientIp(req);
+/** Record a failed login attempt for this (IP, email) pair (used for blocking). */
+export function recordFailedAttempt(req: Request, email: string): void {
+  const key = pairKey(req, email);
   const now = Date.now();
-  const record = ipAttempts.get(ip);
+  const record = pairAttempts.get(key);
 
-  if (!record || now - record.firstAttempt > IP_WINDOW_MS) {
-    ipAttempts.set(ip, { count: 1, firstAttempt: now });
+  if (!record || now - record.firstAttempt > PAIR_WINDOW_MS) {
+    pairAttempts.set(key, { count: 1, firstAttempt: now });
   } else {
     record.count++;
   }
 
-  if (ipAttempts.size > 1000) cleanup(ipAttempts, IP_WINDOW_MS);
+  if (pairAttempts.size > 1000) cleanup(pairAttempts, PAIR_WINDOW_MS);
 }
 
-/** Check if the IP has exceeded the maximum allowed attempts (blocking). */
-export function isIpRateLimited(req: Request): boolean {
-  const ip = getClientIp(req);
-  const record = ipAttempts.get(ip);
+/** Check if this (IP, email) pair has used up its attempts (blocking). */
+export function isRateLimited(req: Request, email: string): boolean {
+  const key = pairKey(req, email);
+  const record = pairAttempts.get(key);
   if (!record) return false;
-  if (Date.now() - record.firstAttempt > IP_WINDOW_MS) {
-    ipAttempts.delete(ip);
+  if (Date.now() - record.firstAttempt > PAIR_WINDOW_MS) {
+    pairAttempts.delete(key);
     return false;
   }
-  return record.count >= IP_MAX_ATTEMPTS;
+  return record.count >= PAIR_MAX_ATTEMPTS;
 }
 
-/** Reset IP attempts (e.g., after successful login). */
-export function resetIpAttempts(req: Request): void {
-  const ip = getClientIp(req);
-  ipAttempts.delete(ip);
+/** Clear this (IP, email) pair only (e.g., after a successful login). */
+export function resetAttempts(req: Request, email: string): void {
+  pairAttempts.delete(pairKey(req, email));
 }
 
 /** Record a failed login attempt by email (monitoring only, no blocking). */

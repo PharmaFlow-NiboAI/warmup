@@ -118,3 +118,42 @@ describe("request checks", () => {
     expect(sessionCookie(a)).not.toBe(sessionCookie(b));
   });
 });
+
+describe("login rate limiting", () => {
+  const attempt = (ip: string, email: string, password: string) => {
+    const req = request("/api/auth/login", { method: "POST", body: { email, password } });
+    req.headers.set("x-forwarded-for", ip);
+    return login(req, none);
+  };
+
+  it("counts and clears failed attempts per (IP, email) pair", async () => {
+    await signUp("target@example.com", "right password");
+    await signUp("other@example.com", "right password");
+    const ip = "203.0.113.7";
+
+    for (let i = 0; i < 4; i++) {
+      expect((await attempt(ip, "target@example.com", "wrong password")).status).toBe(401);
+    }
+
+    // A success on another account from the same IP must not reset the target's count.
+    expect((await attempt(ip, "other@example.com", "right password")).status).toBe(200);
+    expect((await attempt(ip, " Target@Example.com ", "wrong password")).status).toBe(401);
+    expect((await attempt(ip, "target@example.com", "right password")).status).toBe(429);
+
+    // The block covers that pair only.
+    expect((await attempt(ip, "other@example.com", "right password")).status).toBe(200);
+    expect((await attempt("203.0.113.8", "target@example.com", "right password")).status).toBe(200);
+  });
+
+  it("clears a pair's count after that pair logs in", async () => {
+    await signUp("reset@example.com", "right password");
+    const ip = "203.0.113.9";
+
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 4; i++) {
+        expect((await attempt(ip, "reset@example.com", "wrong password")).status).toBe(401);
+      }
+      expect((await attempt(ip, "reset@example.com", "right password")).status).toBe(200);
+    }
+  });
+});
