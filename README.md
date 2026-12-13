@@ -135,7 +135,7 @@ A list or item that belongs to someone else returns `404`, exactly as if it didn
 - **Login limit:** after 5 failed attempts for the same email from the same IP address, logins are blocked for 15 minutes (with a `Retry-After` header).
 - **Safe redirects:** the page a user returns to after logging in must be on this site.
 - **Headers:** HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer policy and a partial Content Security Policy.
-- **Secrets** are kept out of the repository. Environment files are git-ignored, configuration lives in the hosting provider, and gitleaks scans every push and pull request.
+- **Secrets** are kept out of the repository. Environment files are git-ignored, configuration lives in the hosting provider, and gitleaks scans every pull request and every push to `main`.
 
 ## Testing
 
