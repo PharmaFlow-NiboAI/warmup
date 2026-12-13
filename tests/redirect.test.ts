@@ -12,4 +12,16 @@ describe("redirect after login", () => {
       expect(safeNext(next)).toBe("/lists");
     }
   });
+
+  it("only sends people to list pages", () => {
+    expect(safeNext("/signup")).toBe("/lists");
+    expect(safeNext("/api/auth/me")).toBe("/lists");
+  });
+
+  it("returns something a browser resolves to this site, even for tricky paths", () => {
+    const site = "https://warmup-fawn.vercel.app";
+    for (const next of ["/.//evil.com", "/..//evil.com", "/lists/..//evil.com", "/./\\evil.com", "/lists/%2F%2Fevil.com", "/lists//evil.com"]) {
+      expect(new URL(safeNext(next), site).origin).toBe(site);
+    }
+  });
 });
