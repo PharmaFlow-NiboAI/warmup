@@ -34,7 +34,7 @@ A to-do list web app with user accounts. Built by team PharmaFlow for the ATF AI
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org) 20.9 or newer (the current LTS is recommended)
+- [Node.js](https://nodejs.org) 22.13 or newer (24 LTS recommended)
 - [Git](https://git-scm.com)
 
 ### Run it locally
