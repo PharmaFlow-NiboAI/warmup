@@ -19,5 +19,13 @@ export async function requirePageUser() {
 
 /** Only allow redirects back to our own pages after login, never to another site. */
 export function safeNext(next: string | undefined) {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/lists";
+  if (!next) return "/lists";
+  try {
+    // Parse it the way a browser would (browsers ignore tabs and newlines, so "/\t/evil.com" means "//evil.com"),
+    // then keep it only if it still points at this site.
+    const url = new URL(next, "https://this-site.invalid");
+    return url.origin === "https://this-site.invalid" ? url.pathname + url.search + url.hash : "/lists";
+  } catch {
+    return "/lists";
+  }
 }

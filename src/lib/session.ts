@@ -12,6 +12,8 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 export async function createSession(db: Db, userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  // Tidy up: expired sessions are otherwise only removed when someone tries to use them.
+  await db.query("DELETE FROM sessions WHERE expires_at < now()");
   await db.query("INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, $3)", [
     hashToken(token),
     userId,

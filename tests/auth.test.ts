@@ -138,7 +138,9 @@ describe("login rate limiting", () => {
     // A success on another account from the same IP must not reset the target's count.
     expect((await attempt(ip, "other@example.com", "right password")).status).toBe(200);
     expect((await attempt(ip, " Target@Example.com ", "wrong password")).status).toBe(401);
-    expect((await attempt(ip, "target@example.com", "right password")).status).toBe(429);
+    const blocked = await attempt(ip, "target@example.com", "right password");
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
 
     // The block covers that pair only.
     expect((await attempt(ip, "other@example.com", "right password")).status).toBe(200);
@@ -155,5 +157,16 @@ describe("login rate limiting", () => {
       }
       expect((await attempt(ip, "reset@example.com", "right password")).status).toBe(200);
     }
+  });
+});
+
+describe("session cleanup", () => {
+  it("removes expired sessions when someone logs in", async () => {
+    await signUp("old@example.com");
+    const db = await getDb();
+    await db.query("UPDATE sessions SET expires_at = now() - interval '1 day'");
+    await signUp("new@example.com");
+    const rows = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM sessions WHERE expires_at < now()");
+    expect(rows[0].n).toBe(0);
   });
 });

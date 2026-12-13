@@ -6,16 +6,14 @@
  * that sanitizes incoming x-forwarded-for / x-real-ip headers and sets them only
  * from trusted connections.
  *
- * Secondary tracking: per-email attempt tracking for monitoring/alerting only
- * (NOT used for blocking, to prevent account lockout DoS).
+ * Counting per pair (not per email alone) means nobody can lock another person out of their account,
+ * and logging into your own account doesn't reset the count for anyone else's.
+ * Counts are kept in memory, so they apply per server instance and reset on a redeploy.
  */
 
 // Per (IP, email) limits (primary protection)
 const PAIR_MAX_ATTEMPTS = 5;
 const PAIR_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-
-// Email-based tracking (monitoring only - higher threshold, no blocking)
-const EMAIL_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
 type AttemptRecord = {
   count: number;
@@ -23,7 +21,6 @@ type AttemptRecord = {
 };
 
 const pairAttempts = new Map<string, AttemptRecord>();
-const emailAttempts = new Map<string, AttemptRecord>();
 
 /**
  * Extract client IP from request headers.
@@ -81,43 +78,25 @@ export function recordFailedAttempt(req: Request, email: string): void {
   if (pairAttempts.size > 1000) cleanup(pairAttempts, PAIR_WINDOW_MS);
 }
 
-/** Check if this (IP, email) pair has used up its attempts (blocking). */
-export function isRateLimited(req: Request, email: string): boolean {
+/** Seconds until this (IP, email) pair may try again, or 0 if it isn't blocked. */
+export function retryAfterSeconds(req: Request, email: string): number {
   const key = pairKey(req, email);
   const record = pairAttempts.get(key);
-  if (!record) return false;
-  if (Date.now() - record.firstAttempt > PAIR_WINDOW_MS) {
+  if (!record) return 0;
+  const remainingMs = record.firstAttempt + PAIR_WINDOW_MS - Date.now();
+  if (remainingMs <= 0) {
     pairAttempts.delete(key);
-    return false;
+    return 0;
   }
-  return record.count >= PAIR_MAX_ATTEMPTS;
+  return record.count >= PAIR_MAX_ATTEMPTS ? Math.ceil(remainingMs / 1000) : 0;
+}
+
+/** Check if this (IP, email) pair has used up its attempts (blocking). */
+export function isRateLimited(req: Request, email: string): boolean {
+  return retryAfterSeconds(req, email) > 0;
 }
 
 /** Clear this (IP, email) pair only (e.g., after a successful login). */
 export function resetAttempts(req: Request, email: string): void {
   pairAttempts.delete(pairKey(req, email));
-}
-
-/** Record a failed login attempt by email (monitoring only, no blocking). */
-export function recordFailedAttemptByEmail(email: string): void {
-  const normalized = normalizeEmail(email);
-  const now = Date.now();
-  const record = emailAttempts.get(normalized);
-
-  if (!record || now - record.firstAttempt > EMAIL_WINDOW_MS) {
-    emailAttempts.set(normalized, { count: 1, firstAttempt: now });
-  } else {
-    record.count++;
-  }
-
-  if (emailAttempts.size > 1000) cleanup(emailAttempts, EMAIL_WINDOW_MS);
-}
-
-/** Get email attempt count for monitoring/alerting. */
-export function getEmailAttemptCount(email: string): number {
-  const normalized = normalizeEmail(email);
-  const record = emailAttempts.get(normalized);
-  if (!record) return 0;
-  if (Date.now() - record.firstAttempt > EMAIL_WINDOW_MS) return 0;
-  return record.count;
 }
