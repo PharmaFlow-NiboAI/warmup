@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { ApiError, readBody, requireUser, route } from "@/lib/api";
+import { notFound, readBody, requireUser, route } from "@/lib/api";
 import { deleteList, renameList } from "@/lib/data/lists";
 import { listNameSchema } from "@/lib/validation";
 
@@ -12,7 +12,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   const { listId } = await params;
   const { name } = await readBody(req, listNameSchema);
   const list = await renameList(await getDb(), user.id, listId, name);
-  if (!list) throw new ApiError(404, "Not found");
+  if (!list) throw notFound();
   return NextResponse.json({ list });
 });
 
@@ -21,6 +21,6 @@ export const DELETE = route<Ctx>(async (req, { params }) => {
   const user = await requireUser(req);
   const { listId } = await params;
   const deleted = await deleteList(await getDb(), user.id, listId);
-  if (!deleted) throw new ApiError(404, "Not found");
+  if (!deleted) throw notFound();
   return new NextResponse(null, { status: 204 });
 });
